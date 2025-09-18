@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bokingin - Aplikasi Booking Barang & Jasa</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f8f8f8; }
+  header { background: #007bff; color: white; padding: 1rem; text-align: center; }
+  .container { max-width: 480px; margin: 2rem auto; background: white; padding: 1rem; box-shadow: 0 0 5px rgba(0,0,0,0.1); border-radius: 5px; }
+  input, button, select, textarea { width: 100%; padding: 0.6rem; margin: 0.5rem 0; border-radius: 3px; border: 1px solid #ccc; box-sizing: border-box; }
+  button { background: #007bff; color: white; border: none; cursor: pointer; }
+  button:hover { background: #0056b3; }
+  nav { margin-top: 1rem; }
+  nav button { width: auto; margin: 0 0.3rem; }
+  .hidden { display: none; }
+  .item-list { margin-top: 1rem; }
+  .item { border-bottom: 1px solid #ddd; padding: 0.5rem 0; }
+  .item:last-child { border-bottom: none; }
+  .media-preview img, .media-preview video { max-width: 100px; margin-right: 10px; margin-top: 5px; }
+  .password-container { position: relative; }
+  .toggle-password {
+    position: absolute;
+    right: 10px; top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 1rem;
+    color: #555;
+  }
+</style>
+</head>
+<body>
+
+<header><h1>Bokingin</h1></header>
+
+<div class="container" id="login-container">
+  <h2>Login</h2>
+  <input type="email" id="email" placeholder="Email" required />
+  <div class="password-container">
+    <input type="password" id="password" placeholder="Password" required />
+    <button class="toggle-password" onclick="togglePassword('password', this)" aria-label="Tampilkan password">&#128065;</button>
+  </div>
+  <select id="userType">
+    <option value="customer">Customer</option>
+    <option value="vendor">Vendor</option>
+  </select>
+  <button onclick="login()">Login</button>
+  <hr />
+  <h3>Belum punya akun? Daftar</h3>
+  <input type="email" id="regEmail" placeholder="Email" />
+  <div class="password-container">
+    <input type="password" id="regPassword" placeholder="Password" />
+    <button class="toggle-password" onclick="togglePassword('regPassword', this)" aria-label="Tampilkan password">&#128065;</button>
+  </div>
+  <select id="regUserType">
+    <option value="customer">Customer</option>
+    <option value="vendor">Vendor</option>
+  </select>
+  <button onclick="register()">Daftar</button>
+</div>
+
+<div class="container hidden" id="dashboard-container">
+  <h2>Dashboard <span id="welcomeUser"></span></h2>
+  <button onclick="logout()">Logout</button>
+  
+  <nav id="vendorNav" class="hidden">
+    <button onclick="showAddItem()">Tambah Barang/Jasa</button>
+    <button onclick="showManageItems()">Kelola Barang/Jasa</button>
+    <button onclick="showPromo()">Kelola Kode Promo</button>
+  </nav>  
+  <nav id="customerNav" class="hidden">
+    <button onclick="showSearch()">Cari & Pesan</button>
+    <button onclick="showMyBookings()">Booking Saya</button>
+  </nav>
+  
+  <div id="contentArea">
+    <!-- Dynamic content here -->
+  </div>
+</div>
+
+<script>
+  // Toggle password visibility function
+  function togglePassword(inputId, btn) {
+    const input = document.getElementById(inputId);
+    if(input.type === "password"){
+      input.type = "text";
+      btn.innerHTML = "🙈";
+      btn.setAttribute("aria-label", "Sembunyikan password");
+    } else {
+      input.type = "password";
+      btn.innerHTML = "👁️";
+      btn.setAttribute("aria-label", "Tampilkan password");
+    }
+  }
+
+  function login() {
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    const userType = document.getElementById("userType").value;
+    if (!email || !password) {
+      alert("Email dan password harus diisi!");
+      return;
+    }
+    const users = JSON.parse(localStorage.getItem("bokinginUsers") || "{}");
+    if (users[email] && users[email].password === password && users[email].type === userType) {
+      localStorage.setItem("bokinginCurrentUser", email);
+      localStorage.setItem("bokinginCurrentUserType", userType);
+      showDashboard(email, userType);
+    } else {
+      alert("Login gagal. Email atau password salah.");
+    }
+  }
+
+  function register() {
+    const email = document.getElementById("regEmail").value.trim();
+    const password = document.getElementById("regPassword").value;
+    const userType = document.getElementById("regUserType").value;
+    if (!email || !password) {
+      alert("Email dan password harus diisi untuk registrasi!");
+      return;
+    }
+    const users = JSON.parse(localStorage.getItem("bokinginUsers") || "{}");
+    if (users[email]) {
+      alert("Email sudah terdaftar. Silakan login.");
+      return;
+    }
+    users[email] = { password, type: userType, items: [], promos: [], bookings: [], reviews: [] };
+    localStorage.setItem("bokinginUsers", JSON.stringify(users));
+    alert("Registrasi berhasil. Silakan login.");
+    document.getElementById("regEmail").value = "";
+    document.getElementById("regPassword").value = "";
+  }
+
+  function showDashboard(email, type) {
+    document.getElementById("login-container").classList.add("hidden");
+    document.getElementById("dashboard-container").classList.remove("hidden");
+    document.getElementById("welcomeUser").textContent = `(${email} - ${type})`;
+    if(type === "vendor"){
+      document.getElementById("vendorNav").classList.remove("hidden");
+      document.getElementById("customerNav").classList.add("hidden");
+      showManageItems();
+    } else {
+      document.getElementById("customerNav").classList.remove("hidden");
+      document.getElementById("vendorNav").classList.add("hidden");
+      showSearch();
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem("bokinginCurrentUser");
+    localStorage.removeItem("bokinginCurrentUserType");
+    document.getElementById("dashboard-container").classList.add("hidden");
+    document.getElementById("login-container").classList.remove("hidden");
+  }
+
+  // Vendor functions
+  function showAddItem() {
+    const contentArea = document.getElementById("contentArea");
+    contentArea.innerHTML = `
+      <h3>Tambah Barang/Jasa</h3>
+      <input type="text" id="itemName" placeholder="Nama Barang/Jasa" />
+      <textarea id="itemDesc" placeholder="Deskripsi"></textarea>
+      <input type="number" id="itemPrice" placeholder="Harga" />
+      <label>Upload Foto (boleh lebih dari satu):</label>
+      <input type="file" id="itemPhotos" accept="image/*" multiple />
+      <label>Upload Video (boleh satu):</label>
+      <input type="file" id="itemVideo" accept="video/*" />
+      <div class="media-preview" id="mediaPreview"></div>
+      <button onclick="addItem()">Tambah</button>
+    `;
+
+    // Preview files when selected
+    document.getElementById('itemPhotos').addEventListener('change', previewMedia);
+    document.getElementById('itemVideo').addEventListener('change', previewMedia);
+  }
+
+  function previewMedia() {
+    const photoInput = document.getElementById('itemPhotos');
+    const videoInput = document.getElementById('itemVideo');
+    const previewDiv = document.getElementById('mediaPreview');
+    previewDiv.innerHTML = '';
+
+    // Preview photos
+    if(photoInput.files.length > 0){
+      for(let i=0; i<photoInput.files.length; i++){
+        const file = photoInput.files[i];
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(file);
+        img.alt = "Foto Produk";
+        previewDiv.appendChild(img);
+      }
+    }
+    // Preview video
+    if(videoInput.files.length > 0){
+      const file = videoInput.files[0];
+      const video = document.createElement('video');
+      video.src = URL.createObjectURL(file);
+      video.controls = true;
+      previewDiv.appendChild(video);
+    }
+  }
+
+  function addItem() {
+    const name = document.getElementById("itemName").value.trim();
+    const desc = document.getElementById("itemDesc").value.trim();
+    const price = parseFloat(document.getElementById("itemPrice").value);
+    const photoInput = document.getElementById('itemPhotos');
+    const videoInput = document.getElementById('itemVideo');
+
+    if (!name || !desc || isNaN(price)) {
+      alert("Mohon isi semua data barang/jasa dengan benar!");
+      return;
+    }
+
+    // Read photos files as data URLs
+    const photos = [];
+    for(let i=0; i<photoInput.files.length; i++){
+      const file = photoInput.files[i];
+      photos.push(URL.createObjectURL(file));
+    }
+
+    // Video file as data URL (one)
+    let video = "";
+    if(videoInput.files.length > 0){
+      video = URL.createObjectURL(videoInput.files[0]);
+    }
+
+    const email = localStorage.getItem("bokinginCurrentUser");
+    const users = JSON.parse(localStorage.getItem("bokinginUsers"));
+    users[email].items.push({ id: Date.now(), name, desc, price, photos, video, bookings: [] });
+    localStorage.setItem("bokinginUsers", JSON.stringify(users));
+    alert("Barang/Jasa berhasil ditambahkan.");
+    showManageItems();
+  }
+
+  function showManageItems() {
+    const email = localStorage.getItem("bokinginCurrentUser");
+    const users = JSON.parse(localStorage.getItem("bokinginUsers"));
+    const items = users[email].items || [];
+    let html = `<h3>Kelola Barang/Jasa</h3>`;
+    if(items.length === 0){
+      html += `<p>Belum ada barang/jasa yang ditambahkan.</p>`;
+    } else {
+      html += `<div class="item-list">`;
+      items.forEach(item => {
+        html += `<div class="item">
+          <strong>${item.name}</strong> - Rp${item.price.toLocaleString()}<br/>
+          <em>${item.desc}</em><br/>
+          <div class="media-preview">`;
+        item.photos.forEach(p => html += `<img src="${p}" alt="Foto Produk"/>`);
+        if(item.video) html += `<video src="${item.video}" controls></video>`;
+        html += `</div>
+          <button onclick="showBookings(${item.id})">Lihat Booking</button>
+        </div>`;
+      });
+      html += `</div>`;
+    }
+    document.getElementById("contentArea").innerHTML = html;
+  }
+
+  function showBookings(itemId){
+    const email = localStorage.getItem("bokinginCurrentUser");
+    const users = JSON.parse(localStorage.getItem("bokinginUsers"));
+    const item = users[email].items.find(i => i.id === itemId);
+    let html = `<h3>Booking untuk: ${item.name}</h3>`;
+    if(!item.bookings || item.bookings.length === 0) {
+      html += `<p>Belum ada booking.</p>`;
+    } else {
+      html += `<ul>`;
+      item.bookings.forEach(b => {
+        html += `<li>${b.customerEmail} - Tanggal: ${b.date} - Status: ${b.status || 'terkonfirmasi'}</li>`;
+      });
+      html += `</ul>`;
+    }
+    html += `<button onclick="showManageItems()">Kembali</button>`;
+    document.getElementById("contentArea").innerHTML = html;
+  }
+
+  function showPromo(){
+    const email = localStorage.getItem("bokinginCurrentUser");
+    const users = JSON.parse(localStorage.getItem("bokinginUsers"));
+    const promos = users[email].promos || [];
+    let html = `<h3>Kelola Kode Promo</h3>`;
+    if(promos.length === 0){
+      html += `<p>Belum ada kode promo.</p>`;
+    } else {
+      html += `<ul>`;
+      promos.forEach(p => html += `<li>${p.code} - Diskon: ${p.discount}%</li>`);
+      html += `</ul>`;
+    }
+    html += `
+      <input type="text" id="promoCode" placeholder="Kode Promo" />
+      <input type="number" id="promoDiscount" placeholder="Diskon %" />
+      <button onclick="addPromo()">Tambah Promo</button>
+    `;
+    document.getElementById("contentArea").innerHTML = html;
+  }
+
+  function addPromo(){
+    const code = document.getElementById("promoCode").value.trim();
+    const discount = parseFloat(document.getElementById("promoDiscount").value);
+    if(!code || isNaN(discount) || discount <= 0){
+      alert("Isi kode promo dan diskon dengan benar!");
+      return;
+    }
+    const email = localStorage.getItem("bokinginCurrentUser");
+    const users = JSON.parse(localStorage.getItem("bokinginUsers"));
+    users[email].promos.push({ code, discount });
+    localStorage.setItem("bokinginUsers", JSON.stringify(users));
+    alert("Kode promo berhasil ditambahkan.");
+    showPromo();
+  }
+
+  // Customer functions
+  function showSearch(){
+    const users = JSON.parse(localStorage.getItem("bokinginUsers"));
+    let allItems = [];
+    for(let u in users){
+      if(users[u].type === 'vendor'){
+        users[u].items.forEach(item => {
+          allItems.push({ ...item, vendorEmail: u });
+        });
+      }
+    }
+    let html = `<h3>Cari & Pesan Barang/Jasa</h3>`;
+    if(allItems.length === 0){
+      html += `<p>Belum ada barang/jasa tersedia.</p>`;
+    } else {
+      html += `<input type="text" id="searchKey" placeholder="Cari..." oninput="renderSearchResults()" />`;
+      html += `<div id="searchResults"></div>`;
+    }
+    document.getElementById("contentArea").innerHTML = html;
+    window.allItems = allItems;
+    renderSearchResults();
+  }
+
+  function renderSearchResults(){
+    const key = document.getElementById("searchKey").value.toLowerCase();
+    const results = window.allItems.filter(item => item.name.toLowerCase().includes(key) || item.desc.toLowerCase().includes(key));
+    let html = `<div class="item-list">`;
+    results.forEach(item => {
+      html += `<div class="item">
+        <strong>${item.name}</strong> - Rp${item.price.toLocaleString()}<br/>
+        <em>${item.desc}</em><br/>
+        Vendor: ${item.vendorEmail}<br/>
+        <button onclick="showBookingForm(${item.id}, '${item.vendorEmail}')">Pesan</button>
+      </div>`;
+    });
+    html += `</div>`;
+    document.getElementById("searchResults").innerHTML = html;
+  }
+
+  function showBookingForm(itemId, vendorEmail){
+    const users = JSON.parse(localStorage.getItem("bokinginUsers"));
+    const item = users[vendorEmail].items.find(i => i.id === itemId);
+    let unavailableDates = item.bookings ? item.bookings.map(b => b.date) : [];
+    let html = `<h3>Pesan: ${item.name}</h3>
+      <p>Harga: Rp${item.price.toLocaleString()}</p>
+      <label for="bookingDate">Pilih tanggal booking:</label>
+      <input type="date" id="bookingDate" min="${new Date().toISOString().split("T")[0]}" />
+      <button onclick="submitBooking(${itemId}, '${vendorEmail}')">Booking</button>
+      <button onclick="showSearch()">Batal</button>
+      <p id="bookingInfo"></p>
+    `;
+    document.getElementById("contentArea").innerHTML = html;
+
+    const bookingDateInput = document.getElementById("bookingDate");
+    bookingDateInput.addEventListener("input", () => {
+      const selected = bookingDateInput.value;
+      if (unavailableDates.includes(selected)) {
+        document.getElementById("bookingInfo").textContent = "Tanggal sudah dibooking, pilih tanggal lain.";
+        bookingDateInput.value = "";
+      } else {
+        document.getElementById("bookingInfo").textContent = "";
+      }
+    });
+  }
+
+  function submitBooking(itemId, vendorEmail){
+    const bookingDate = document.getElementById("bookingDate").value;
+    const customerEmail = localStorage.getItem("bokinginCurrentUser");
+    if(!bookingDate){
+      alert("Pilih tanggal booking terlebih dahulu.");
+      return;
+    }
+    const users = JSON.parse(localStorage.getItem("bokinginUsers"));
+    const item = users[vendorEmail].items.find(i => i.id === itemId);
+    if(item.bookings && item.bookings.find(b => b.date === bookingDate)){
+      alert("Tanggal sudah dibooking.");
+      return;
+    }
+    if(!item.bookings) item.bookings = [];
+    item.bookings.push({ customerEmail, date: bookingDate, status: "terkonfirmasi" });
+    
+    if(!users[customerEmail].bookings) users[customerEmail].bookings = [];
+    users[customerEmail].bookings.push({ itemId, vendorEmail, date: bookingDate, status: "terkonfirmasi" });
+    
+    localStorage.setItem("bokinginUsers", JSON.stringify(users));
+    alert("Booking berhasil dibuat.");
+    showSearch();
+  }
+
+  function showMyBookings(){
+    const email = localStorage.getItem("bokinginCurrentUser");
+    const users = JSON.parse(localStorage.getItem("bokinginUsers"));
+    const bookings = users[email].bookings || [];
+    let html = `<h3>Booking Saya</h3>`;
+    if(bookings.length === 0){
+      html += `<p>Belum ada booking.</p>`;
+    } else {
+      html += `<ul>`;
+      bookings.forEach(b => {
+        const item = users[b.vendorEmail].items.find(i => i.id === b.itemId);
+        html += `<li>${item.name} dari ${b.vendorEmail} - Tanggal: ${b.date} - Status: ${b.status}</li>`;
+      });
+      html += `</ul>`;
+    }
+    document.getElementById("contentArea").innerHTML = html;
+  }
+
+  // On page load, cek apakah user sudah login
+  window.onload = () => {
+    const currentUser = localStorage.getItem("bokinginCurrentUser");
+    const currentUserType = localStorage.getItem("bokinginCurrentUserType");
+    if(currentUser && currentUserType){
+      showDashboard(currentUser, currentUserType);
+    }
+  };
+</script>
+</body>
+</html>
